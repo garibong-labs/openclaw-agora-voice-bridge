@@ -36,22 +36,13 @@ npm start
 
 ### 443 포트를 이미 쓰고 있을 때
 
-Agora는 443 포트의 주소만 부른다. OpenClaw의 `gateway.tailscale.mode`가 `serve`이면 OpenClaw가 443을 차지해서 `listener already exists for port 443` 오류가 난다. 같은 포트를 Funnel로 열면 OpenClaw 대시보드까지 공개될 수 있으므로, 이 서버만 쓰는 Tailscale 기기를 하나 더 띄운다.
+Agora는 443 포트의 주소만 부른다. OpenClaw의 `gateway.tailscale.mode`가 `serve`이면 OpenClaw가 443을 차지해서 `listener already exists for port 443` 오류가 난다. 통화하는 동안 이 설정을 끈다. 그동안 OpenClaw 대시보드는 Tailscale 주소로 열 수 없다.
 
 ```bash
-brew install --formula tailscale && brew unlink tailscale
-mkdir -p ~/.voice-bridge-ts && chmod 700 ~/.voice-bridge-ts
-
-# 창 1: 켜 둔다
-"$(brew --prefix tailscale)/bin/tailscaled" --tun=userspace-networking --port=0 \
-  --statedir="$HOME/.voice-bridge-ts" --socket="$HOME/.voice-bridge-ts/tailscaled.sock"
-
-# 창 2: 처음 한 번 로그인하고, 공개 주소를 열어 둔다
-"$(brew --prefix tailscale)/bin/tailscale" --socket="$HOME/.voice-bridge-ts/tailscaled.sock" up --hostname=voice-bridge --accept-dns=false
-"$(brew --prefix tailscale)/bin/tailscale" --socket="$HOME/.voice-bridge-ts/tailscaled.sock" funnel 3000
+openclaw config set gateway.tailscale.mode off && openclaw gateway restart
 ```
 
-`brew unlink`는 OpenClaw가 앱 대신 새로 설치한 `tailscale` 명령을 쓰지 않게 한다.
+되돌릴 때는 Funnel을 먼저 끄고 값을 `serve`로 바꾼다.
 
 ### 보안과 말 끊기
 

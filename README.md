@@ -31,18 +31,30 @@ npm start
 브라우저 → Agora(음성 인식) → 공개 주소 → 어댑터(이 서버) → OpenClaw 게이트웨이(127.0.0.1)
 
 1. OpenClaw 설정에서 `gateway.http.endpoints.chatCompletions.enabled`를 `true`로 켠다.
-2. 이 서버와 같은 컴퓨터에서 [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel)로 공개 주소를 연다: `tailscale funnel 3000`
-3. `.env`에 `PUBLIC_URL`, `OPENCLAW_GATEWAY_TOKEN`, `OPENCLAW_AGENT`를 넣고 서버를 다시 시작한다.
+2. `.env`에 `OPENCLAW_GATEWAY_TOKEN`과 `OPENCLAW_AGENT`를 넣는다.
+3. 이 서버와 같은 컴퓨터에서 Cloudflare Quick Tunnel로 공개 주소를 만든다. 이 창은 계속 켜 둔다.
 
-### 443 포트를 이미 쓰고 있을 때
+   ```bash
+   cloudflared tunnel --url http://127.0.0.1:3000
+   ```
 
-Agora는 443 포트의 주소만 부른다. OpenClaw의 `gateway.tailscale.mode`가 `serve`이면 OpenClaw가 443을 차지해서 `listener already exists for port 443` 오류가 난다. 통화하는 동안 이 설정을 끈다. 그동안 OpenClaw 대시보드는 Tailscale 주소로 열 수 없다.
+4. 다른 창에서 그 주소를 넘겨 서버를 시작한다. 주소는 터널을 켤 때마다 바뀐다.
+
+   ```bash
+   PUBLIC_URL=https://<임의의 주소 값>.trycloudflare.com npm start
+   ```
+
+브라우저에서도 이 주소를 연다. HTTPS라서 휴대폰에서도 마이크를 쓸 수 있다.
+
+### 공개 주소가 열리지 않을 때
+
+`Could not resolve host`가 나오면 터널을 껐다 켜지 말고 기다린다. 새 주소가 열리기까지 몇 분에서 20분 넘게 걸렸다는 보고가 있다([cloudflared 이슈 1835](https://github.com/cloudflare/cloudflared/issues/1835)). 아래 명령에 IP 주소가 나오면 열린 것이다.
 
 ```bash
-openclaw config set gateway.tailscale.mode off && openclaw gateway restart
+dig +short @kevin.ns.cloudflare.com <임의의 주소 값>.trycloudflare.com
 ```
 
-되돌릴 때는 Funnel을 먼저 끄고 값을 `serve`로 바꾼다.
+Cloudflare 문서는 Quick Tunnel이 SSE를 지원하지 않는다고 설명한다. 2026년 12월 23일 시험에서는 어댑터가 쓰는 POST 요청의 응답이 1초 간격으로 실시간 도착했다.
 
 ### 보안과 말 끊기
 

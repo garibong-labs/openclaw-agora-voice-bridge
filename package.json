@@ -1,0 +1,20 @@
+{
+  "name": "openclaw-agora-voice-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OpenClaw 에이전트와 Agora로 음성 통화하는 헬퍼 서버",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file=.env src/server.js",
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "agora-rtc-sdk-ng": "^4.24.10",
+    "agora-token": "^2.0.7",
+    "express": "^5.3.0"
+  }
+}

@@ -1,1 +1,47 @@
 # openclaw-agora-voice-bridge
+
+OpenClaw 에이전트와 Agora로 음성 통화하는 헬퍼 서버. 블로그 시리즈 "내 AI 에이전트에게 전화 걸기"의 코드다.
+
+현재 단계: 2단계(ConvoAI 에이전트를 채널에 투입). LLM은 아직 Agora가 제공하는 모델이고, 3단계에서 OpenClaw 어댑터로 바꾼다.
+
+## 준비
+
+- Node.js 22 이상
+- App Certificate가 켜진 Agora 프로젝트
+- [Agora CLI](https://docs.agora.io/en/introduction/agora-cli)
+
+## 실행
+
+```bash
+npm install
+agora project use openclaw-voice
+agora project env write .env
+printf '\nCALL_PASSCODE=%s\n' "$(openssl rand -hex 16)" >> .env
+npm start
+```
+
+같은 컴퓨터의 브라우저에서 http://127.0.0.1:3000 을 연다. 통화 암호는 `.env`의 `CALL_PASSCODE` 값이다.
+
+다른 컴퓨터에서 열려면 그 컴퓨터에서 `ssh -L 3000:127.0.0.1:3000 <서버 주소>`를 실행하고 같은 주소를 연다. 브라우저는 HTTPS나 localhost에서만 마이크를 열어 주기 때문에 `http://<내부 IP>:3000`으로는 시험할 수 없다.
+
+## 엔드포인트
+
+| 경로 | 역할 | 인증 |
+|---|---|---|
+| `GET /health` | 서버 생존 확인 | 없음 |
+| `GET /token` | 새 채널 이름, uid, RTC 토큰 발급 (1시간 유효) | `x-call-passcode` 헤더 |
+| `POST /start` | 채널에 ConvoAI 에이전트 투입 | `x-call-passcode` 헤더 |
+| `POST /stop` | 에이전트 세션 종료 | `x-call-passcode` 헤더 |
+| `GET /history/:sessionId` | 진행 중인 통화의 대화 기록 | `x-call-passcode` 헤더 |
+
+통화는 사용자가 나간 뒤 15초 또는 시작 후 10분에 자동으로 끝난다.
+
+## 설정
+
+`.env`에서 음성 인식 엔진(`ASR_VENDOR`)과 보이스(`TTS_VOICE`)를 바꿀 수 있다. `.env.example`에 설명이 있다. 바꾼 뒤에는 서버를 다시 시작한다.
+
+## 테스트
+
+```bash
+npm test
+```

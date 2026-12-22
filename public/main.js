@@ -38,17 +38,22 @@ function showHistory(items) {
 
 function begin(options) {
   $('history').textContent = '';
+  try {
+    call = createCall({
+      AgoraRTC: window.AgoraRTC,
+      api: createApi($('passcode').value),
+      onLog: log,
+      onHistory: showHistory,
+      onEnd: () => {
+        call = null;
+        setInCall(false);
+      },
+    });
+  } catch (error) {
+    log(`Agora Web SDK를 준비하지 못했습니다: ${error.message}`);
+    return;
+  }
   setInCall(true);
-  call = createCall({
-    AgoraRTC,
-    api: createApi($('passcode').value),
-    onLog: log,
-    onHistory: showHistory,
-    onEnd: () => {
-      call = null;
-      setInCall(false);
-    },
-  });
   call.start(options);
 }
 

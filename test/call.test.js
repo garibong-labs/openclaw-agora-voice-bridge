@@ -122,11 +122,13 @@ test('채널 입장이 거절되면 이유를 남기고 정리한다', async () 
 
 test('/start 응답이 오지 않아도 제한 시간이 지나면 마이크를 닫는다', async () => {
   const start = Promise.withResolvers();
-  const { call, calls, seen } = setup({
-    agentAudioTimeoutMs: 10,
+  const { call, calls, seen, emit } = setup({
+    startTimeoutMs: 10,
     responses: { '/start': () => start.promise },
   });
   const started = call.start();
+  await sleep(5);
+  await emit('user-published', { uid: 1001 }, 'audio'); // 음성이 먼저 와도 제한은 그대로다.
   await sleep(30);
   assert.equal(seen.micClosed, 1);
   assert.equal(seen.ends, 1);
@@ -191,13 +193,39 @@ test('RTC 이벤트가 없어도 최대 통화 시간이 지나면 마이크를 
 test('구독하는 사이에 음성이 끊기면 제한 시간을 유지한다', async () => {
   const subscribed = Promise.withResolvers();
   const { call, seen, emit } = setup({ agentAudioTimeoutMs: 30, subscribe: () => subscribed.promise });
-  const agent = { uid: 1001, hasAudio: true };
+  const agent = { uid: 1001 };
   await call.start();
   const published = emit('user-published', agent, 'audio');
-  agent.hasAudio = false;
   emit('user-unpublished', agent, 'audio');
   subscribed.resolve({ play() {} });
   await published;
   await sleep(60);
+  assert.equal(seen.ends, 1);
+});
+
+test('새로 발행된 음성이 있으면 이전 구독의 실패는 무시한다', async () => {
+  const first = Promise.withResolvers();
+  const attempts = [() => first.promise, async () => ({ play() {} })];
+  const { call, seen, emit } = setup({ subscribe: () => attempts.shift()() });
+  const agent = { uid: 1001 };
+  await call.start();
+  const published = emit('user-published', agent, 'audio');
+  emit('user-unpublished', agent, 'audio');
+  await emit('user-published', agent, 'audio');
+  first.reject(new Error('superseded'));
+  await published;
+  assert.equal(seen.ends, 0);
+  await call.end();
+});
+
+test('최대 통화 시간은 /start를 보낸 때부터 잰다', async () => {
+  const start = Promise.withResolvers();
+  const { call, seen, emit } = setup({ responses: { '/start': () => start.promise } });
+  const started = call.start();
+  await sleep(60);
+  start.resolve({ sessionId: 's1', maxDurationMs: 80 });
+  await started;
+  await emit('user-published', { uid: 1001 }, 'audio');
+  await sleep(50);
   assert.equal(seen.ends, 1);
 });

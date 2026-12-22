@@ -41,6 +41,22 @@ export function createAgentToken({ appId, appCertificate }, channel) {
   );
 }
 
-export function isCallTarget({ channel, uid } = {}) {
-  return /^voice-[0-9a-f]{16}$/.test(channel) && Number.isInteger(uid) && uid >= MIN_USER_UID && uid < 2 ** 31;
+// /token이 내준 채널과 uid를 기억해 두고, /start가 그 조합을 한 번만 쓰게 한다.
+export function createCallRegistry({ now = Date.now } = {}) {
+  const issued = new Map();
+
+  return {
+    add({ channel, uid }) {
+      for (const [key, call] of issued) {
+        if (call.expiresAt <= now()) issued.delete(key);
+      }
+      issued.set(channel, { uid, expiresAt: now() + TOKEN_TTL_SECONDS * 1000 });
+    },
+    take({ channel, uid } = {}) {
+      const call = issued.get(channel);
+      if (!call || call.uid !== uid || call.expiresAt <= now()) return false;
+      issued.delete(channel);
+      return true;
+    },
+  };
 }

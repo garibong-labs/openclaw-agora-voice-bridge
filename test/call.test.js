@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { test } from 'node:test';
+import { createCall } from '../public/call.js';
+
+const CREDENTIALS = { appId: 'app', channel: 'voice-0123456789abcdef', uid: 20_000, token: 't' };
+
+// 응답 시점을 시험에서 정할 수 있는 가짜 RTC와 API로 통화를 만든다.
+function setup({ responses = {}, ...options } = {}) {
+  const handlers = {};
+  const calls = [];
+  const seen = { histories: [], ends: 0, micClosed: 0, published: 0, left: 0 };
+  const client = {
+    on: (name, handler) => { handlers[name] = handler; },
+    join: async () => { calls.push('join'); },
+    publish: async () => { seen.published += 1; },
+    leave: async () => { seen.left += 1; },
+  };
+  const call = createCall({
+    AgoraRTC: {
+      createClient: () => client,
+      createMicrophoneAudioTrack: async () => ({
+        getVolumeLevel: () => 0.5,
+        close: () => { seen.micClosed += 1; },
+      }),
+    },
+    api: async (method, path, { body } = {}) => {
+      calls.push(`${method} ${path}${body?.sessionId ? ` ${body.sessionId}` : ''}`);
+      if (responses[path]) return responses[path]();
+      if (path === '/token') return CREDENTIALS;
+      if (path === '/start') return { sessionId: 's1' };
+      return path.startsWith('/history') ? [] : {};
+    },
+    onHistory: (items) => seen.histories.push(items),
+    onEnd: () => { seen.ends += 1; },
+    historyIntervalMs: 5,
+    agentJoinTimeoutMs: 1_000,
+    ...options,
+  });
+  return { call, calls, seen, emit: (name, ...args) => handlers[name](...args) };
+}
+
+test('토큰을 기다리는 동안 끊으면 채널에 들어가지 않는다', async () => {
+  const token = Promise.withResolvers();
+  const { call, calls, seen } = setup({ responses: { '/token': () => token.promise } });
+  const started = call.start();
+  await call.end();
+  token.resolve(CREDENTIALS);
+  await started;
+  assert.deepEqual(calls, ['GET /token']);
+  assert.equal(seen.published, 0);
+});
+
+test('/start를 기다리는 동안 끊으면 늦게 온 세션을 끝낸다', async () => {
+  const start = Promise.withResolvers();
+  const { call, calls, seen } = setup({ responses: { '/start': () => start.promise } });
+  const started = call.start();
+  await sleep(5);
+  await call.end();
+  start.resolve({ sessionId: 'late' });
+  await started;
+  assert.ok(calls.includes('POST /stop late'));
+  assert.equal(seen.micClosed, 1);
+  assert.ok(!calls.some((entry) => entry.startsWith('GET /history')));
+});
+
+test('에이전트가 나가면 마이크를 닫고 한 번만 정리한다', async () => {
+  const { call, calls, seen, emit } = setup();
+  await call.start();
+  emit('user-joined', { uid: 1001 });
+  emit('user-left', { uid: 1001 });
+  emit('connection-state-change', 'DISCONNECTED', 'CONNECTED');
+  await call.end();
+  await sleep(0);
+  assert.equal(seen.micClosed, 1);
+  assert.equal(seen.ends, 1);
+  assert.equal(calls.filter((entry) => entry === 'POST /stop s1').length, 1);
+  assert.equal(call.micLevel(), 0);
+});
+
+test('에이전트가 제때 들어오지 않으면 통화를 마친다', async () => {
+  const { call, calls, seen } = setup({ agentJoinTimeoutMs: 10 });
+  await call.start();
+  await sleep(30);
+  assert.equal(seen.ends, 1);
+  assert.ok(calls.includes('POST /stop s1'));
+});
+
+test('끊은 뒤 도착한 대화 기록은 버린다', async () => {
+  const history = Promise.withResolvers();
+  const { call, seen } = setup({ responses: { '/history/s1': () => history.promise } });
+  await call.start();
+  await call.end();
+  history.resolve([{ role: 'user', content: '이전 통화' }]);
+  await sleep(10);
+  assert.deepEqual(seen.histories, []);
+});
+
+test('대화 기록은 앞선 조회가 끝나야 다시 읽는다', async () => {
+  const history = Promise.withResolvers();
+  const { call, calls } = setup({ responses: { '/history/s1': () => history.promise } });
+  await call.start();
+  await sleep(30);
+  assert.equal(calls.filter((entry) => entry === 'GET /history/s1').length, 1);
+  history.resolve([]);
+  await call.end();
+});
+
+test('채널 입장이 거절되면 이유를 남기고 정리한다', async () => {
+  const logs = [];
+  const { call, seen } = setup({
+    onLog: (message) => logs.push(message),
+    responses: { '/token': () => { throw Object.assign(new Error('denied'), { code: 'NO_TOKEN' }); } },
+  });
+  await call.start({ withAgent: false });
+  assert.equal(seen.ends, 1);
+  assert.ok(logs.some((message) => message.includes('NO_TOKEN denied')));
+});

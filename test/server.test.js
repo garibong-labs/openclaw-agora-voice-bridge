@@ -64,6 +64,8 @@ test('시험 페이지와 Web SDK를 내려준다', async () => {
   const sdk = await fetch(`${base}/vendor/agora-rtc.js`);
   assert.equal(sdk.status, 200);
   assert.match(sdk.headers.get('content-type'), /javascript/);
+  // 본문을 끝까지 읽어야 연결이 닫히고 server.close()가 끝난다.
+  assert.ok((await sdk.arrayBuffer()).byteLength > 0);
 });
 
 test('빠지거나 형식이 틀린 환경 변수는 시작 전에 알린다', () => {

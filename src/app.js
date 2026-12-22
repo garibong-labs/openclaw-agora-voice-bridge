@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { AgoraApiError, createAgoraApi } from './agora-api.js';
-import { createCallCredentials, isCallTarget } from './token.js';
+import { createCallCredentials, createCallRegistry } from './token.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const rtcSdkFile = fileURLToPath(import.meta.resolve('agora-rtc-sdk-ng'));
@@ -23,6 +23,7 @@ function requirePasscode(passcode) {
 export function createApp(config) {
   const app = express();
   const agora = createAgoraApi(config);
+  const calls = createCallRegistry();
   app.disable('x-powered-by');
 
   app.get('/health', (req, res) => res.json({ ok: true }));
@@ -38,13 +39,18 @@ export function createApp(config) {
     next();
   });
 
-  app.get('/token', (req, res) => res.json(createCallCredentials(config)));
+  app.get('/token', (req, res) => {
+    const credentials = createCallCredentials(config);
+    calls.add(credentials);
+    res.json(credentials);
+  });
 
   app.post('/start', async (req, res) => {
-    if (!isCallTarget(req.body)) {
-      return res.status(400).json({ error: '/token이 돌려준 channel과 uid가 필요합니다.' });
+    if (!calls.take(req.body)) {
+      return res.status(400).json({ error: '/token이 발급한 뒤 아직 쓰지 않은 channel과 uid가 필요합니다.' });
     }
-    res.status(201).json(await agora.startSession(req.body));
+    const { channel, uid } = req.body;
+    res.status(201).json(await agora.startSession({ channel, uid }));
   });
 
   app.post('/stop', async (req, res) => {

@@ -21,7 +21,8 @@ const agora = createServer(async (req, res) => {
     authorization: req.headers.authorization,
     body: body && JSON.parse(body),
   };
-  res.writeHead(reply.status, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply.body));
+  const text = typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body);
+  res.writeHead(reply.status, { 'Content-Type': 'application/json' }).end(text);
 });
 
 let server;
@@ -75,10 +76,39 @@ test('/start는 같은 토큰으로 인증하고 에이전트를 채널에 넣�
   assert.equal(rtc.__uid.toString(), transport.uid);
 });
 
-test('/start는 /token이 만들지 않은 채널을 거절한다', async () => {
-  assert.equal((await call('POST', '/start', { channel: 'other', uid: 20_000 })).status, 400);
-  assert.equal((await call('POST', '/start', {})).status, 400);
+test('/start는 /token이 내주지 않은 채널과 uid를 거절한다', async () => {
+  const { channel, uid } = await (await call('GET', '/token')).json();
+  const rejected = [
+    {},
+    { channel: 'voice-0123456789abcdef', uid: 12_000 }, // 형식만 맞는 값
+    { channel, uid: uid + 1 },
+  ];
+  for (const target of rejected) {
+    assert.equal((await call('POST', '/start', target)).status, 400);
+  }
   assert.equal(received, null);
+});
+
+test('발급한 채널은 한 번만 쓸 수 있다', async () => {
+  const { channel, uid } = await (await call('GET', '/token')).json();
+  reply = { status: 201, body: { agent_session_id: SESSION_ID, status: 'starting' } };
+  assert.equal((await call('POST', '/start', { channel, uid })).status, 201);
+  assert.equal((await call('POST', '/start', { channel, uid })).status, 400);
+});
+
+test('성공 응답이라도 읽을 수 없거나 세션 ID가 없으면 오류로 다룬다', async () => {
+  for (const body of ['{"agent_session_id": "a42', {}]) {
+    const { channel, uid } = await (await call('GET', '/token')).json();
+    reply = { status: 201, body };
+    assert.equal((await call('POST', '/start', { channel, uid })).status, 502);
+  }
+});
+
+test('이미 끝난 세션을 끝내도 오류가 아니다', async () => {
+  reply = { status: 409, body: { reason: 'TaskNotRunning', detail: 'ended' } };
+  const response = await call('POST', '/stop', { sessionId: SESSION_ID });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { status: 'stopped' });
 });
 
 test('암호 없이는 세션을 시작하거나 끝낼 수 없다', async () => {

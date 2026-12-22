@@ -31,8 +31,29 @@ npm start
 브라우저 → Agora(음성 인식) → 공개 주소 → 어댑터(이 서버) → OpenClaw 게이트웨이(127.0.0.1)
 
 1. OpenClaw 설정에서 `gateway.http.endpoints.chatCompletions.enabled`를 `true`로 켠다.
-2. 이 서버와 같은 컴퓨터에서 [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel)로 공개 주소를 연다: `sudo tailscale funnel 3000`
+2. 이 서버와 같은 컴퓨터에서 [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel)로 공개 주소를 연다: `tailscale funnel 3000`
 3. `.env`에 `PUBLIC_URL`, `OPENCLAW_GATEWAY_TOKEN`, `OPENCLAW_AGENT`를 넣고 서버를 다시 시작한다.
+
+### 443 포트를 이미 쓰고 있을 때
+
+Agora는 443 포트의 주소만 부른다. OpenClaw의 `gateway.tailscale.mode`가 `serve`이면 OpenClaw가 443을 차지해서 `listener already exists for port 443` 오류가 난다. 같은 포트를 Funnel로 열면 OpenClaw 대시보드까지 공개될 수 있으므로, 이 서버만 쓰는 Tailscale 기기를 하나 더 띄운다.
+
+```bash
+brew install --formula tailscale && brew unlink tailscale
+mkdir -p ~/.voice-bridge-ts && chmod 700 ~/.voice-bridge-ts
+
+# 창 1: 켜 둔다
+"$(brew --prefix tailscale)/bin/tailscaled" --tun=userspace-networking --port=0 \
+  --statedir="$HOME/.voice-bridge-ts" --socket="$HOME/.voice-bridge-ts/tailscaled.sock"
+
+# 창 2: 처음 한 번 로그인하고, 공개 주소를 열어 둔다
+"$(brew --prefix tailscale)/bin/tailscale" --socket="$HOME/.voice-bridge-ts/tailscaled.sock" up --hostname=voice-bridge --accept-dns=false
+"$(brew --prefix tailscale)/bin/tailscale" --socket="$HOME/.voice-bridge-ts/tailscaled.sock" funnel 3000
+```
+
+`brew unlink`는 OpenClaw가 앱 대신 새로 설치한 `tailscale` 명령을 쓰지 않게 한다.
+
+### 보안과 말 끊기
 
 게이트웨이는 공개하지 않는다. Agora가 어댑터를 부를 때는 통화마다 새로 만든 열쇠를 쓰고, 통화가 끝나면 그 열쇠는 쓸 수 없다. 통화 내용은 Agora에 보관하지 않도록 요청한다(`data_policy.retention: none`).
 

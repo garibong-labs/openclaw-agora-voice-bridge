@@ -25,6 +25,8 @@ export function loadConfig(env = process.env) {
     throw new Error(`ASR_VENDOR는 ${ASR_VENDORS.join(', ')} 중 하나여야 합니다.`);
   }
 
+  const publicUrl = env.PUBLIC_URL?.replace(/\/+$/, '');
+
   return {
     appId: env.AGORA_APP_ID,
     appCertificate: env.AGORA_APP_CERTIFICATE,
@@ -33,5 +35,26 @@ export function loadConfig(env = process.env) {
     agoraApiBase: env.AGORA_API_BASE || 'https://agents.api.agora.io',
     asrVendor,
     ttsVoice: env.TTS_VOICE || 'Korean_CalmLady',
+    publicUrl,
+    openclaw: publicUrl ? loadOpenClawConfig(env, publicUrl) : null,
+  };
+}
+
+// PUBLIC_URL이 있을 때만 OpenClaw를 연결한다.
+function loadOpenClawConfig(env, publicUrl) {
+  // Agora는 443 포트의 HTTPS 주소만 부른다.
+  const url = URL.parse(publicUrl);
+  if (url?.protocol !== 'https:' || url.port) {
+    throw new Error('PUBLIC_URL은 포트 번호가 없는 https 주소여야 합니다.');
+  }
+  if (!env.OPENCLAW_GATEWAY_TOKEN) {
+    throw new Error('PUBLIC_URL을 쓰려면 OPENCLAW_GATEWAY_TOKEN이 필요합니다.');
+  }
+  return {
+    gatewayUrl: env.OPENCLAW_GATEWAY_URL || 'http://127.0.0.1:18789',
+    gatewayToken: env.OPENCLAW_GATEWAY_TOKEN,
+    agent: env.OPENCLAW_AGENT || 'default',
+    model: env.OPENCLAW_MODEL,
+    sessionUser: env.OPENCLAW_SESSION_USER || 'voice',
   };
 }

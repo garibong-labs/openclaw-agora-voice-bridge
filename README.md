@@ -2,7 +2,7 @@
 
 OpenClaw 에이전트와 Agora로 음성 통화하는 헬퍼 서버. 블로그 시리즈 "내 AI 에이전트에게 전화 걸기"의 코드다.
 
-현재 단계: 2단계(ConvoAI 에이전트를 채널에 투입). LLM은 아직 Agora가 제공하는 모델이고, 3단계에서 OpenClaw 어댑터로 바꾼다.
+현재 단계: 3단계(OpenClaw 어댑터). `.env`에 `PUBLIC_URL`을 넣기 전에는 Agora가 제공하는 모델이 답한다.
 
 ## 준비
 
@@ -24,6 +24,20 @@ npm start
 
 다른 컴퓨터에서 열려면 그 컴퓨터에서 `ssh -L 3000:127.0.0.1:3000 <서버 주소>`를 실행하고 같은 주소를 연다. 브라우저는 HTTPS나 localhost에서만 마이크를 열어 주기 때문에 `http://<내부 IP>:3000`으로는 시험할 수 없다.
 
+## OpenClaw 연결
+
+통화 한 번에서 말이 오가는 길은 이렇다.
+
+브라우저 → Agora(음성 인식) → 공개 주소 → 어댑터(이 서버) → OpenClaw 게이트웨이(127.0.0.1)
+
+1. OpenClaw 설정에서 `gateway.http.endpoints.chatCompletions.enabled`를 `true`로 켠다.
+2. 이 서버와 같은 컴퓨터에서 [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel)로 공개 주소를 연다: `sudo tailscale funnel 3000`
+3. `.env`에 `PUBLIC_URL`, `OPENCLAW_GATEWAY_TOKEN`, `OPENCLAW_AGENT`를 넣고 서버를 다시 시작한다.
+
+게이트웨이는 공개하지 않는다. Agora가 어댑터를 부를 때는 통화마다 새로 만든 열쇠를 쓰고, 통화가 끝나면 그 열쇠는 쓸 수 없다. 통화 내용은 Agora에 보관하지 않도록 요청한다(`data_policy.retention: none`).
+
+사용자가 말을 끊으면 Agora가 연결을 닫고, 어댑터가 OpenClaw 요청도 닫아 에이전트 실행을 멈춘다. 답변마다 첫 글자까지 걸린 시간이 터미널에 남는다.
+
 ## 엔드포인트
 
 | 경로 | 역할 | 인증 |
@@ -33,6 +47,7 @@ npm start
 | `POST /start` | 채널에 ConvoAI 에이전트 투입 | `x-call-passcode` 헤더 |
 | `POST /stop` | 에이전트 세션 종료 | `x-call-passcode` 헤더 |
 | `GET /history/:sessionId` | 진행 중인 통화의 대화 기록 | `x-call-passcode` 헤더 |
+| `POST /llm/chat/completions` | Agora가 부르는 OpenClaw 어댑터 | 통화마다 만드는 열쇠 |
 
 통화는 사용자가 나간 뒤 15초 또는 시작 후 10분에 자동으로 끝난다.
 

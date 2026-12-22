@@ -74,4 +74,11 @@ test('빠지거나 형식이 틀린 환경 변수는 시작 전에 알린다', (
   for (const passcode of ['통화암호', ' padded ']) {
     assert.throws(() => loadConfig({ ...env, CALL_PASSCODE: passcode }), /CALL_PASSCODE/);
   }
+  const openclaw = { ...env, PUBLIC_URL: 'https://voice.example.ts.net', OPENCLAW_GATEWAY_TOKEN: 'g' };
+  assert.equal(loadConfig(env).openclaw, null);
+  assert.equal(loadConfig(openclaw).openclaw.agent, 'default');
+  assert.throws(() => loadConfig({ ...openclaw, OPENCLAW_GATEWAY_TOKEN: '' }), /OPENCLAW_GATEWAY_TOKEN/);
+  for (const PUBLIC_URL of ['http://voice.example.ts.net', 'https://voice.example.ts.net:8443', 'voice']) {
+    assert.throws(() => loadConfig({ ...openclaw, PUBLIC_URL }), /PUBLIC_URL/);
+  }
 });

@@ -27,19 +27,22 @@ const agora = createServer(async (req, res) => {
 
 let server;
 let base;
+const env = {
+  AGORA_APP_ID: 'a'.repeat(32),
+  AGORA_APP_CERTIFICATE: 'b'.repeat(32),
+  CALL_PASSCODE: PASSCODE,
+};
+const startApp = async (extra = {}) => {
+  const AGORA_API_BASE = `http://127.0.0.1:${agora.address().port}`;
+  const app = createApp(loadConfig({ ...env, AGORA_API_BASE, ...extra })).listen(0, '127.0.0.1');
+  await new Promise((resolve) => app.once('listening', resolve));
+  return { app, address: `http://127.0.0.1:${app.address().port}` };
+};
 const listen = (target) => new Promise((resolve) => target.listen(0, '127.0.0.1', resolve));
 
 before(async () => {
   await listen(agora);
-  const config = loadConfig({
-    AGORA_APP_ID: 'a'.repeat(32),
-    AGORA_APP_CERTIFICATE: 'b'.repeat(32),
-    CALL_PASSCODE: PASSCODE,
-    AGORA_API_BASE: `http://127.0.0.1:${agora.address().port}`,
-  });
-  server = createApp(config).listen(0, '127.0.0.1');
-  await new Promise((resolve) => server.once('listening', resolve));
-  base = `http://127.0.0.1:${server.address().port}`;
+  ({ app: server, address: base } = await startApp());
 });
 after(() => {
   server.close();
@@ -47,8 +50,8 @@ after(() => {
 });
 beforeEach(() => { received = null; });
 
-const call = (method, path, body, passcode = PASSCODE) =>
-  fetch(`${base}${path}`, {
+const call = (method, path, body, passcode = PASSCODE, address = base) =>
+  fetch(`${address}${path}`, {
     method,
     headers: { 'x-call-passcode': passcode, 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
@@ -140,4 +143,45 @@ test('Agora API 오류의 이유를 그대로 전한다', async () => {
   const response = await call('POST', '/stop', { sessionId: SESSION_ID });
   assert.equal(response.status, 502);
   assert.match((await response.json()).error, /403 InvalidPermission/);
+});
+
+test('PUBLIC_URL이 있으면 통화마다 다른 열쇠로 어댑터를 연결하고, 끝나면 열쇠를 버린다', async () => {
+  const { app, address } = await startApp({
+    PUBLIC_URL: 'https://voice.example.ts.net/',
+    OPENCLAW_GATEWAY_TOKEN: 'gateway-secret',
+  });
+  const request = (method, path, body) => call(method, path, body, PASSCODE, address);
+  const start = async () => {
+    const { channel, uid } = await (await request('GET', '/token')).json();
+    reply = { status: 201, body: { agent_session_id: SESSION_ID, status: 'starting' } };
+    assert.equal((await request('POST', '/start', { channel, uid })).status, 201);
+    return received.body;
+  };
+  // 사용자의 말이 없는 요청. 열쇠가 맞으면 400, 틀리면 401이다.
+  const knock = async (key) => (await fetch(`${address}/llm/chat/completions`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: '{"messages":[]}',
+  })).status;
+
+  try {
+    const body = await start();
+    const { llm } = body.agent.pipeline;
+    const key = llm.credential.fields.api_key;
+    assert.equal(llm.url, 'https://voice.example.ts.net/llm/chat/completions');
+    assert.equal(body.data_policy.retention, 'none');
+    assert.ok(!JSON.stringify(body).includes('gateway-secret'));
+    assert.equal(await knock(key), 400);
+    assert.equal(await knock(PASSCODE), 401);
+
+    const history = await (await request('GET', `/history/${SESSION_ID}`)).json();
+    assert.deepEqual(history, [{ role: 'assistant', content: body.agent.greeting.text }]);
+
+    reply = { status: 200, body: { status: 'stopping' } };
+    await request('POST', '/stop', { sessionId: SESSION_ID });
+    assert.equal(await knock(key), 401);
+    assert.notEqual((await start()).agent.pipeline.llm.credential.fields.api_key, key);
+  } finally {
+    app.close();
+  }
 });

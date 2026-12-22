@@ -36,11 +36,11 @@ export function createAgoraApi(config) {
   }
 
   return {
-    async startSession({ channel, uid }) {
+    async startSession({ channel, uid, adapter }) {
       const agentToken = createAgentToken(config, channel);
       const session = await request('POST', '/ephemeral', {
         token: agentToken,
-        body: buildSessionRequest(config, { channel, uid, agentToken }),
+        body: buildSessionRequest(config, { channel, uid, agentToken, adapter }),
       });
       if (!isSessionId(session.agent_session_id)) {
         throw new AgoraApiError(201, 'InvalidSessionId', '응답의 agent_session_id를 쓸 수 없습니다.');

@@ -13,19 +13,22 @@ function setInCall(inCall) {
   $('hangup').disabled = !inCall;
 }
 
-async function api(method, path, { body, signal } = {}) {
-  const response = await fetch(path, {
-    method,
-    headers: {
-      'x-call-passcode': $('passcode').value,
-      ...(body && { 'Content-Type': 'application/json' }),
-    },
-    body: body && JSON.stringify(body),
-    signal,
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
-  return result;
+// 통화를 시작할 때의 암호를 끝까지 쓴다. 도중에 입력란을 고쳐도 세션을 끝낼 수 있다.
+function createApi(passcode) {
+  return async (method, path, { body, signal } = {}) => {
+    const response = await fetch(path, {
+      method,
+      headers: {
+        'x-call-passcode': passcode,
+        ...(body && { 'Content-Type': 'application/json' }),
+      },
+      body: body && JSON.stringify(body),
+      signal,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    return result;
+  };
 }
 
 function showHistory(items) {
@@ -38,7 +41,7 @@ function begin(options) {
   setInCall(true);
   call = createCall({
     AgoraRTC,
-    api,
+    api: createApi($('passcode').value),
     onLog: log,
     onHistory: showHistory,
     onEnd: () => {

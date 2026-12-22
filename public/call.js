@@ -2,7 +2,7 @@
 // 통화마다 새로 만들기 때문에, 늦게 도착한 응답이 다음 통화에 섞이지 않는다.
 
 const HISTORY_INTERVAL_MS = 2_000;
-const AGENT_JOIN_TIMEOUT_MS = 20_000;
+const AGENT_JOIN_TIMEOUT_MS = 30_000; // 헬퍼 서버가 Agora 응답을 기다리는 20초보다 길게 둔다.
 
 class CallEnded extends Error {}
 
@@ -19,7 +19,6 @@ export function createCall({
   const abort = new AbortController();
   let ended = false;
   let joined = false;
-  let agentJoined = false;
   let agentJoinTimer = null;
   let micTrack = null;
   let sessionId = null;
@@ -61,7 +60,6 @@ export function createCall({
     if (joined && current === 'DISCONNECTED') end('연결이 끊겨 통화를 마칩니다.');
   });
   client.on('user-joined', (user) => {
-    agentJoined = true;
     clearTimeout(agentJoinTimer);
     onLog(`에이전트 입장: uid ${user.uid}`);
   });
@@ -74,7 +72,8 @@ export function createCall({
       track.play();
       onLog('에이전트 음성 재생 시작');
     } catch (error) {
-      if (!ended) onLog(`에이전트 음성 재생 실패: ${error.message}`);
+      // 같은 트랙의 user-published는 다시 오지 않는다. 듣지 못하는 통화를 이어 가지 않고 끝낸다.
+      end(`에이전트 음성을 받지 못해 통화를 마칩니다: ${error.message}`);
     }
   });
 
@@ -90,6 +89,8 @@ export function createCall({
     onLog(`입장 성공 (${Math.round(performance.now() - startedAt)}ms)`);
 
     micTrack = await unlessEnded(AgoraRTC.createMicrophoneAudioTrack(), (track) => track.close());
+    // 마이크를 뽑거나 권한을 거두면 RTC 연결은 그대로인 채 트랙만 끝난다.
+    micTrack.on('track-ended', () => end('마이크 입력이 끊겨 통화를 마칩니다.'));
     await unlessEnded(client.publish(micTrack));
     onLog('마이크 발행 성공');
     return { channel, uid };
@@ -97,6 +98,11 @@ export function createCall({
 
   async function startAgent(target) {
     const startedAt = performance.now();
+    // /start 응답이 오지 않는 경우도 잡도록 요청을 보내기 전에 잰다.
+    agentJoinTimer = setTimeout(
+      () => end('에이전트가 채널에 들어오지 않아 통화를 마칩니다.'),
+      agentJoinTimeoutMs,
+    );
     // 이 요청은 취소하지 않는다. 취소하면 이미 만들어진 세션의 ID를 받지 못해 끝낼 수 없다.
     const started = await unlessEnded(
       api('POST', '/start', { body: target }),
@@ -105,12 +111,6 @@ export function createCall({
     sessionId = started.sessionId;
     onLog(`에이전트 세션 시작 (${Math.round(performance.now() - startedAt)}ms)`);
 
-    if (!agentJoined) {
-      agentJoinTimer = setTimeout(
-        () => end('에이전트가 채널에 들어오지 않아 통화를 마칩니다.'),
-        agentJoinTimeoutMs,
-      );
-    }
     pollHistory();
   }
 

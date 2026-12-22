@@ -8,11 +8,13 @@ const CREDENTIALS = { appId: 'app', channel: 'voice-0123456789abcdef', uid: 20_0
 // 응답 시점을 시험에서 정할 수 있는 가짜 RTC와 API로 통화를 만든다.
 function setup({ responses = {}, ...options } = {}) {
   const handlers = {};
+  const micHandlers = {};
   const calls = [];
   const seen = { histories: [], ends: 0, micClosed: 0, published: 0, left: 0 };
   const client = {
     on: (name, handler) => { handlers[name] = handler; },
     join: async () => { calls.push('join'); },
+    subscribe: async () => { throw new Error('subscribe failed'); },
     publish: async () => { seen.published += 1; },
     leave: async () => { seen.left += 1; },
   };
@@ -20,6 +22,7 @@ function setup({ responses = {}, ...options } = {}) {
     AgoraRTC: {
       createClient: () => client,
       createMicrophoneAudioTrack: async () => ({
+        on: (name, handler) => { micHandlers[name] = handler; },
         getVolumeLevel: () => 0.5,
         close: () => { seen.micClosed += 1; },
       }),
@@ -37,7 +40,7 @@ function setup({ responses = {}, ...options } = {}) {
     agentJoinTimeoutMs: 1_000,
     ...options,
   });
-  return { call, calls, seen, emit: (name, ...args) => handlers[name](...args) };
+  return { call, calls, seen, emit: (name, ...args) => handlers[name](...args), emitMic: (name) => micHandlers[name]() };
 }
 
 test('토큰을 기다리는 동안 끊으면 채널에 들어가지 않는다', async () => {
@@ -115,4 +118,39 @@ test('채널 입장이 거절되면 이유를 남기고 정리한다', async () 
   await call.start({ withAgent: false });
   assert.equal(seen.ends, 1);
   assert.ok(logs.some((message) => message.includes('NO_TOKEN denied')));
+});
+
+test('/start 응답이 오지 않아도 제한 시간이 지나면 마이크를 닫는다', async () => {
+  const start = Promise.withResolvers();
+  const { call, calls, seen } = setup({
+    agentJoinTimeoutMs: 10,
+    responses: { '/start': () => start.promise },
+  });
+  const started = call.start();
+  await sleep(30);
+  assert.equal(seen.micClosed, 1);
+  assert.equal(seen.ends, 1);
+  start.resolve({ sessionId: 'late' });
+  await started;
+  assert.ok(calls.includes('POST /stop late'));
+});
+
+test('마이크 트랙이 끊기면 통화를 마친다', async () => {
+  const { call, calls, seen, emit, emitMic } = setup();
+  await call.start();
+  emit('user-joined', { uid: 1001 });
+  emitMic('track-ended');
+  await sleep(0);
+  assert.equal(seen.ends, 1);
+  assert.ok(calls.includes('POST /stop s1'));
+});
+
+test('에이전트 음성을 구독하지 못하면 통화를 마친다', async () => {
+  const { call, calls, seen, emit } = setup();
+  await call.start();
+  emit('user-joined', { uid: 1001 });
+  await emit('user-published', { uid: 1001 }, 'audio');
+  await sleep(0);
+  assert.equal(seen.micClosed, 1);
+  assert.ok(calls.includes('POST /stop s1'));
 });

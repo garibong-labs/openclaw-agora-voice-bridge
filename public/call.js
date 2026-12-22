@@ -25,6 +25,7 @@ export function createCall({
   let agentAudioTimer = null;
   let deadlineTimer = null;
   let agentAudioUid = null;
+  let agentTrack = null;
   let audioAttempt = 0;
   let micTrack = null;
   let sessionId = null;
@@ -76,6 +77,7 @@ export function createCall({
       const track = await client.subscribe(user, mediaType);
       if (ended || attempt !== audioAttempt) return;
       agentAudioUid = user.uid;
+      agentTrack = track;
       track.play();
       waitForAgentAudio();
       onLog('에이전트 음성 재생 시작');
@@ -90,6 +92,7 @@ export function createCall({
     if (mediaType !== 'audio' || ended) return;
     audioAttempt += 1;
     agentAudioUid = null;
+    agentTrack = null;
     onLog('에이전트 음성 중단. 다시 시작되기를 기다립니다.');
     waitForAgentAudio();
   });
@@ -177,5 +180,6 @@ export function createCall({
     },
     end,
     micLevel: () => (ended ? 0 : micTrack?.getVolumeLevel() ?? 0),
+    agentLevel: () => (ended ? 0 : agentTrack?.getVolumeLevel() ?? 0),
   };
 }

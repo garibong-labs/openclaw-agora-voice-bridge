@@ -2,6 +2,7 @@ import { createCall } from './call.js';
 
 const $ = (id) => document.getElementById(id);
 let call = null;
+let agentHeard = false;
 
 function log(message) {
   const time = new Date().toLocaleTimeString('ko-KR', { hour12: false });
@@ -38,6 +39,7 @@ function showHistory(items) {
 
 function begin(options) {
   $('history').textContent = '';
+  agentHeard = false;
   try {
     call = createCall({
       AgoraRTC: window.AgoraRTC,
@@ -61,7 +63,16 @@ window.AgoraRTC?.on('autoplay-failed', () => {
   log('브라우저가 소리 재생을 막았습니다. 화면을 한 번 클릭하면 들립니다.');
 });
 
-setInterval(() => { $('level').value = call?.micLevel() ?? 0; }, 100);
+setInterval(() => {
+  $('level').value = call?.micLevel() ?? 0;
+  const agentLevel = call?.agentLevel() ?? 0;
+  $('agent-level').value = agentLevel;
+  // 재생을 시작해도 받은 음성이 무음일 수 있다. 실제로 소리가 담겨 왔는지 한 번만 남긴다.
+  if (!agentHeard && agentLevel > 0.05) {
+    agentHeard = true;
+    log('에이전트 소리 감지');
+  }
+}, 100);
 
 $('call').addEventListener('click', () => begin());
 $('join').addEventListener('click', () => begin({ withAgent: false }));

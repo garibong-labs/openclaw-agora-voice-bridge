@@ -68,6 +68,17 @@ test('/start를 기다리는 동안 끊으면 늦게 온 세션을 끝낸다', a
   assert.ok(!calls.some((entry) => entry.startsWith('GET /history')));
 });
 
+test('에이전트 소리의 크기를 받은 트랙에서 읽고, 통화가 끝나면 0으로 돌린다', async () => {
+  const { call, emit } = setup({ subscribe: async () => ({ play() {}, getVolumeLevel: () => 0.7 }) });
+  await call.start();
+  assert.equal(call.agentLevel(), 0);
+  emit('user-published', { uid: 1001 }, 'audio');
+  await sleep(5);
+  assert.equal(call.agentLevel(), 0.7);
+  await call.end();
+  assert.equal(call.agentLevel(), 0);
+});
+
 test('에이전트가 나가면 마이크를 닫고 한 번만 정리한다', async () => {
   const { call, calls, seen, emit } = setup();
   await call.start();

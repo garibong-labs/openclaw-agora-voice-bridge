@@ -57,6 +57,10 @@ function begin(options) {
   call.start(options);
 }
 
+window.AgoraRTC?.on('autoplay-failed', () => {
+  log('브라우저가 소리 재생을 막았습니다. 화면을 한 번 클릭하면 들립니다.');
+});
+
 setInterval(() => { $('level').value = call?.micLevel() ?? 0; }, 100);
 
 $('call').addEventListener('click', () => begin());

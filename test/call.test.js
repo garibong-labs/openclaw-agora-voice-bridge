@@ -6,7 +6,7 @@ import { createCall } from '../public/call.js';
 const CREDENTIALS = { appId: 'app', channel: 'voice-0123456789abcdef', uid: 20_000, token: 't' };
 
 // 응답 시점을 시험에서 정할 수 있는 가짜 RTC와 API로 통화를 만든다.
-function setup({ responses = {}, subscribe, maxDurationMs = 1_000, ...options } = {}) {
+function setup({ responses = {}, subscribe, publish, receivePackets = 1, maxDurationMs = 1_000, ...options } = {}) {
   const handlers = {};
   const micHandlers = {};
   const calls = [];
@@ -15,7 +15,8 @@ function setup({ responses = {}, subscribe, maxDurationMs = 1_000, ...options } 
     on: (name, handler) => { handlers[name] = handler; },
     join: async () => { calls.push('join'); },
     subscribe: subscribe ?? (async () => ({ play() {} })),
-    publish: async () => { seen.published += 1; },
+    publish: publish ?? (async () => { seen.published += 1; }),
+    getRemoteAudioStats: () => ({ 1001: { receivePackets } }),
     leave: async () => { seen.left += 1; },
   };
   const call = createCall({
@@ -228,4 +229,23 @@ test('최대 통화 시간은 /start를 보낸 때부터 잰다', async () => {
   await emit('user-published', { uid: 1001 }, 'audio');
   await sleep(50);
   assert.equal(seen.ends, 1);
+});
+
+test('구독에 성공해도 음성 데이터가 오지 않으면 통화를 마친다', async () => {
+  const { call, seen, emit } = setup({ agentAudioTimeoutMs: 20, receivePackets: 0 });
+  await call.start();
+  await emit('user-published', { uid: 1001 }, 'audio');
+  await sleep(50);
+  assert.equal(seen.ends, 1);
+});
+
+test('마이크 발행이 끝나지 않으면 제한 시간 뒤에 마이크를 닫는다', async () => {
+  const pending = Promise.withResolvers();
+  const { call, calls, seen } = setup({ startTimeoutMs: 10, publish: () => pending.promise });
+  const started = call.start();
+  await sleep(30);
+  assert.equal(seen.micClosed, 1);
+  pending.resolve();
+  await started;
+  assert.ok(!calls.includes('POST /start'));
 });

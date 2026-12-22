@@ -2,7 +2,8 @@
 // 통화마다 새로 만들기 때문에, 늦게 도착한 응답이 다음 통화에 섞이지 않는다.
 
 const HISTORY_INTERVAL_MS = 2_000;
-const START_TIMEOUT_MS = 30_000; // 헬퍼 서버가 Agora 응답을 기다리는 20초보다 길게 둔다.
+// 마이크 발행과 /start 응답을 각각 기다리는 시간. 헬퍼 서버가 Agora 응답을 기다리는 20초보다 길게 둔다.
+const START_TIMEOUT_MS = 30_000;
 const AGENT_AUDIO_TIMEOUT_MS = 30_000;
 
 class CallEnded extends Error {}
@@ -22,7 +23,8 @@ export function createCall({
   let ended = false;
   let joined = false;
   let agentAudioTimer = null;
-  let durationTimer = null;
+  let deadlineTimer = null;
+  let agentAudioUid = null;
   let audioAttempt = 0;
   let micTrack = null;
   let sessionId = null;
@@ -50,7 +52,7 @@ export function createCall({
     if (reason) onLog(reason);
     abort.abort();
     clearTimeout(agentAudioTimer);
-    clearTimeout(durationTimer);
+    clearTimeout(deadlineTimer);
     micTrack?.close();
     onEnd();
     await Promise.all([
@@ -73,8 +75,9 @@ export function createCall({
     try {
       const track = await client.subscribe(user, mediaType);
       if (ended || attempt !== audioAttempt) return;
-      clearTimeout(agentAudioTimer);
+      agentAudioUid = user.uid;
       track.play();
+      waitForAgentAudio();
       onLog('에이전트 음성 재생 시작');
     } catch (error) {
       if (attempt !== audioAttempt) return;
@@ -86,17 +89,26 @@ export function createCall({
   client.on('user-unpublished', (user, mediaType) => {
     if (mediaType !== 'audio' || ended) return;
     audioAttempt += 1;
+    agentAudioUid = null;
     onLog('에이전트 음성 중단. 다시 시작되기를 기다립니다.');
     waitForAgentAudio();
   });
 
-  // 에이전트가 채널에 있어도 음성이 없으면 통화가 아니다. 들릴 때까지만 기다린다.
+  // 구독에 성공해도 음성 데이터가 오지 않을 수 있다. 제한 시간이 지났을 때 받은 패킷이 있는지로 판단한다.
+  const receivesAgentAudio = () =>
+    agentAudioUid !== null && client.getRemoteAudioStats()[agentAudioUid]?.receivePackets > 0;
+
   function waitForAgentAudio() {
     clearTimeout(agentAudioTimer);
-    agentAudioTimer = setTimeout(
-      () => end('에이전트 음성이 들리지 않아 통화를 마칩니다.'),
-      agentAudioTimeoutMs,
-    );
+    agentAudioTimer = setTimeout(() => {
+      if (!receivesAgentAudio()) end('에이전트 음성이 들리지 않아 통화를 마칩니다.');
+    }, agentAudioTimeoutMs);
+  }
+
+  // 지금 단계가 끝나야 하는 시각을 정한다. 다음 단계에서 다시 부르면 앞의 것은 취소된다.
+  function setDeadline(ms, reason) {
+    clearTimeout(deadlineTimer);
+    deadlineTimer = setTimeout(() => end(reason), ms);
   }
 
   async function joinChannel(useToken) {
@@ -113,7 +125,10 @@ export function createCall({
     micTrack = await unlessEnded(AgoraRTC.createMicrophoneAudioTrack(), (track) => track.close());
     // 마이크를 뽑거나 권한을 거두면 RTC 연결은 그대로인 채 트랙만 끝난다.
     micTrack.on('track-ended', () => end('마이크 입력이 끊겨 통화를 마칩니다.'));
+    // 재연결 중이면 publish가 연결을 기다리며 끝나지 않을 수 있다. 그동안 마이크는 켜져 있다.
+    setDeadline(startTimeoutMs, '마이크를 채널에 연결하지 못해 통화를 마칩니다.');
     await unlessEnded(client.publish(micTrack));
+    clearTimeout(deadlineTimer);
     onLog('마이크 발행 성공');
     return { channel, uid };
   }
@@ -121,7 +136,7 @@ export function createCall({
   async function startAgent(target) {
     const startedAt = performance.now();
     // 응답이 오지 않는 경우도 잡도록 요청을 보내기 전에 잰다.
-    durationTimer = setTimeout(() => end('에이전트 시작 응답이 없어 통화를 마칩니다.'), startTimeoutMs);
+    setDeadline(startTimeoutMs, '에이전트 시작 응답이 없어 통화를 마칩니다.');
     waitForAgentAudio();
     // 이 요청은 취소하지 않는다. 취소하면 이미 만들어진 세션의 ID를 받지 못해 끝낼 수 없다.
     const started = await unlessEnded(
@@ -130,10 +145,9 @@ export function createCall({
     );
     sessionId = started.sessionId;
     // 연결이 불안하면 에이전트의 퇴장을 놓칠 수 있다. 세션의 최대 길이를 브라우저에서도 잰다.
-    clearTimeout(durationTimer);
-    durationTimer = setTimeout(
-      () => end('최대 통화 시간이 지나 통화를 마칩니다.'),
+    setDeadline(
       started.maxDurationMs - (performance.now() - startedAt),
+      '최대 통화 시간이 지나 통화를 마칩니다.',
     );
     onLog(`에이전트 세션 시작 (${Math.round(performance.now() - startedAt)}ms)`);
 

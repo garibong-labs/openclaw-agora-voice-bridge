@@ -71,4 +71,7 @@ test('시험 페이지와 Web SDK를 내려준다', async () => {
 test('빠지거나 형식이 틀린 환경 변수는 시작 전에 알린다', () => {
   assert.throws(() => loadConfig({ ...env, CALL_PASSCODE: '' }), /CALL_PASSCODE/);
   assert.throws(() => loadConfig({ ...env, AGORA_APP_ID: 'nope' }), /AGORA_APP_ID/);
+  for (const passcode of ['통화암호', ' padded ']) {
+    assert.throws(() => loadConfig({ ...env, CALL_PASSCODE: passcode }), /CALL_PASSCODE/);
+  }
 });

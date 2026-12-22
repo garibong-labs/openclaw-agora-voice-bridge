@@ -15,6 +15,11 @@ export function loadConfig(env = process.env) {
     }
   }
 
+  // 암호는 HTTP 헤더로 보낸다. 한글과 공백은 헤더에 그대로 담기지 않는다.
+  if (!/^[\x21-\x7e]+$/.test(env.CALL_PASSCODE)) {
+    throw new Error('CALL_PASSCODE에는 공백 없이 영문, 숫자, 기호만 쓸 수 있습니다.');
+  }
+
   const asrVendor = env.ASR_VENDOR || 'ares';
   if (!ASR_VENDORS.includes(asrVendor)) {
     throw new Error(`ASR_VENDOR는 ${ASR_VENDORS.join(', ')} 중 하나여야 합니다.`);

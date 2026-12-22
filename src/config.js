@@ -1,3 +1,5 @@
+import { ASR_VENDORS } from './agent.js';
+
 // 필요한 환경 변수를 한곳에서 읽는다. 빠진 값이 있으면 서버를 띄우지 않는다.
 export function loadConfig(env = process.env) {
   const required = ['AGORA_APP_ID', 'AGORA_APP_CERTIFICATE', 'CALL_PASSCODE'];
@@ -13,10 +15,18 @@ export function loadConfig(env = process.env) {
     }
   }
 
+  const asrVendor = env.ASR_VENDOR || 'ares';
+  if (!ASR_VENDORS.includes(asrVendor)) {
+    throw new Error(`ASR_VENDOR는 ${ASR_VENDORS.join(', ')} 중 하나여야 합니다.`);
+  }
+
   return {
     appId: env.AGORA_APP_ID,
     appCertificate: env.AGORA_APP_CERTIFICATE,
     passcode: env.CALL_PASSCODE,
-    port: Number(env.PORT ?? 3000),
+    port: Number(env.PORT || 3000),
+    agoraApiBase: env.AGORA_API_BASE || 'https://agents.api.agora.io',
+    asrVendor,
+    ttsVoice: env.TTS_VOICE || 'Korean_CalmLady',
   };
 }

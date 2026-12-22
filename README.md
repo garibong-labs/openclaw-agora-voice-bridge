@@ -2,7 +2,7 @@
 
 OpenClaw 에이전트와 Agora로 음성 통화하는 헬퍼 서버. 블로그 시리즈 "내 AI 에이전트에게 전화 걸기"의 코드다.
 
-현재 단계: 1단계(RTC 토큰 발급, 브라우저 채널 입장)
+현재 단계: 2단계(ConvoAI 에이전트를 채널에 투입). LLM은 아직 Agora가 제공하는 모델이고, 3단계에서 OpenClaw 어댑터로 바꾼다.
 
 ## 준비
 
@@ -30,6 +30,15 @@ npm start
 |---|---|---|
 | `GET /health` | 서버 생존 확인 | 없음 |
 | `GET /token` | 새 채널 이름, uid, RTC 토큰 발급 (1시간 유효) | `x-call-passcode` 헤더 |
+| `POST /start` | 채널에 ConvoAI 에이전트 투입 | `x-call-passcode` 헤더 |
+| `POST /stop` | 에이전트 세션 종료 | `x-call-passcode` 헤더 |
+| `GET /history/:sessionId` | 진행 중인 통화의 대화 기록 | `x-call-passcode` 헤더 |
+
+통화는 사용자가 나간 뒤 15초 또는 시작 후 10분에 자동으로 끝난다.
+
+## 설정
+
+`.env`에서 음성 인식 엔진(`ASR_VENDOR`)과 보이스(`TTS_VOICE`)를 바꿀 수 있다. `.env.example`에 설명이 있다. 바꾼 뒤에는 서버를 다시 시작한다.
 
 ## 테스트
 

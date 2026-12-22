@@ -14,6 +14,8 @@ const ASR = {
 };
 export const ASR_VENDORS = Object.keys(ASR);
 
+export const MAX_DURATION_MS = 10 * 60_000;
+
 // 세션 시작 요청의 본문. 에이전트 설정을 Console에 저장하지 않고 통화마다 통째로 넘긴다.
 export function buildSessionRequest({ asrVendor, ttsVoice }, { channel, uid, agentToken }) {
   return {
@@ -50,7 +52,7 @@ export function buildSessionRequest({ asrVendor, ttsVoice }, { channel, uid, age
     },
     lifecycle: {
       idle_timeout_ms: 15_000, // 사용자가 채널을 나가면 15초 뒤 종료
-      max_duration_ms: 10 * 60_000, // 끊는 것을 잊어도 10분이면 종료
+      max_duration_ms: MAX_DURATION_MS, // 끊는 것을 잊어도 10분이면 종료
     },
   };
 }

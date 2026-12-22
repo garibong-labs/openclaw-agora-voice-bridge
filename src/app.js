@@ -1,14 +1,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { AgoraApiError, createAgoraApi } from './agora-api.js';
+import { AgoraApiError, createAgoraApi, isSessionId } from './agora-api.js';
 import { createCallCredentials, createCallRegistry } from './token.js';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
 const rtcSdkFile = fileURLToPath(import.meta.resolve('agora-rtc-sdk-ng'));
 
 const sha256 = (value) => createHash('sha256').update(value).digest();
-const isSessionId = (value) => /^[0-9a-z]{32}$/i.test(value);
 
 // 길이가 다른 값도 같은 시간에 비교하도록 해시끼리 비교한다.
 function requirePasscode(passcode) {

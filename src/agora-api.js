@@ -1,8 +1,10 @@
 import { createAgentToken } from './token.js';
-import { buildSessionRequest } from './agent.js';
+import { MAX_DURATION_MS, buildSessionRequest } from './agent.js';
 
 const TIMEOUT_MS = 20_000;
 const ALREADY_ENDED = ['TaskNotFound', 'TaskNotRunning', 'TaskConflict'];
+
+export const isSessionId = (value) => typeof value === 'string' && /^[0-9a-z]{32}$/i.test(value);
 
 export class AgoraApiError extends Error {
   constructor(status, reason, detail) {
@@ -40,10 +42,14 @@ export function createAgoraApi(config) {
         token: agentToken,
         body: buildSessionRequest(config, { channel, uid, agentToken }),
       });
-      if (!session.agent_session_id) {
-        throw new AgoraApiError(201, 'MissingSessionId', '응답에 agent_session_id가 없습니다.');
+      if (!isSessionId(session.agent_session_id)) {
+        throw new AgoraApiError(201, 'InvalidSessionId', '응답의 agent_session_id를 쓸 수 없습니다.');
       }
-      return { sessionId: session.agent_session_id, status: session.status };
+      return {
+        sessionId: session.agent_session_id,
+        status: session.status,
+        maxDurationMs: MAX_DURATION_MS,
+      };
     },
 
     // 종료와 기록 조회에는 채널이 필요 없지만 토큰 생성 함수는 채널 이름을 요구한다.

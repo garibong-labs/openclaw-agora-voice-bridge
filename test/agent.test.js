@@ -60,7 +60,11 @@ test('/start는 같은 토큰으로 인증하고 에이전트를 채널에 넣�
   const response = await call('POST', '/start', { channel: target.channel, uid: target.uid });
 
   assert.equal(response.status, 201);
-  assert.deepEqual(await response.json(), { sessionId: SESSION_ID, status: 'starting' });
+  assert.deepEqual(await response.json(), {
+    sessionId: SESSION_ID,
+    status: 'starting',
+    maxDurationMs: received.body.lifecycle.max_duration_ms,
+  });
   assert.equal(received.method, 'POST');
   assert.equal(received.path, `/v1/projects/${'a'.repeat(32)}/sessions/ephemeral`);
 
@@ -96,8 +100,8 @@ test('발급한 채널은 한 번만 쓸 수 있다', async () => {
   assert.equal((await call('POST', '/start', { channel, uid })).status, 400);
 });
 
-test('성공 응답이라도 읽을 수 없거나 세션 ID가 없으면 오류로 다룬다', async () => {
-  for (const body of ['{"agent_session_id": "a42', {}]) {
+test('성공 응답이라도 읽을 수 없거나 쓸 수 있는 세션 ID가 없으면 오류로 다룬다', async () => {
+  for (const body of ['{"agent_session_id": "a42', {}, { agent_session_id: 'bad-id' }]) {
     const { channel, uid } = await (await call('GET', '/token')).json();
     reply = { status: 201, body };
     assert.equal((await call('POST', '/start', { channel, uid })).status, 502);

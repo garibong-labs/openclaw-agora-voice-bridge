@@ -2,7 +2,7 @@
   "name": "openclaw-agora-voice-bridge",
   "version": "0.1.0",
   "private": true,
-  "description": "OpenClaw 에이전트와 Agora로 음성 통화하는 헬퍼 서버",
+  "description": "OpenClaw 에이전트와 Agora로 음성 통화하는 브릿지 서버",
   "type": "module",
   "engines": {
     "node": ">=22"

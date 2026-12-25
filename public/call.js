@@ -2,7 +2,7 @@
 // 통화마다 새로 만들기 때문에, 늦게 도착한 응답이 다음 통화에 섞이지 않는다.
 
 const HISTORY_INTERVAL_MS = 2_000;
-// 마이크 발행과 /start 응답을 각각 기다리는 시간. 헬퍼 서버가 Agora 응답을 기다리는 20초보다 길게 둔다.
+// 마이크 발행과 /start 응답을 각각 기다리는 시간. 브릿지 서버가 Agora 응답을 기다리는 20초보다 길게 둔다.
 const START_TIMEOUT_MS = 30_000;
 const AGENT_AUDIO_TIMEOUT_MS = 30_000;
 

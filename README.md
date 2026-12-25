@@ -1,6 +1,6 @@
 # openclaw-agora-voice-bridge
 
-OpenClaw 에이전트와 Agora로 음성 통화하는 헬퍼 서버. 블로그 시리즈 "내 AI 에이전트에게 전화 걸기"의 코드다.
+OpenClaw 에이전트와 Agora로 음성 통화하는 브릿지 서버. 블로그 시리즈 "내 AI 에이전트에게 전화 걸기"의 코드다.
 
 현재 단계: 3단계(OpenClaw 어댑터). `.env`에 `PUBLIC_URL`을 넣기 전에는 Agora가 제공하는 모델이 답한다.
 

@@ -24,8 +24,15 @@ test('소수점과 밑줄이 든 이름은 그대로 둔다', () => {
   assert.equal(speak('버전은 3.5이고 파일은 my_file이에요.'), '버전은 3.5이고 파일은 my_file이에요.');
 });
 
+test('숫자 사이의 물결표와 별표는 뜻을 살려 읽는다', () => {
+  assert.equal(speak('**3~5분** 걸려요.'), '3에서 5분 걸려요.');
+  assert.equal(speak('9시 ~ 오후 6시, ~~취소~~ 2*3이에요.'), '9시에서 오후 6시, 취소 2 곱하기 3이에요.');
+});
+
 test('문장이 끝나면 다음 문장을 기다리지 않고 내보낸다', () => {
   const filter = createSpeechFilter();
   assert.equal(filter.push('네, 됐어요. 그리'), '네, 됐어요. ');
   assert.equal(filter.flush(), '그리');
+  assert.equal(filter.push('찾아볼게요. '), '찾아볼게요. ');
+  assert.equal(filter.flush(), '');
 });

@@ -102,9 +102,12 @@ test('Agora가 연결을 끊으면 OpenClaw 요청도 끊는다', async () => {
   answer = (res) => sse(res, ROLE, text('긴 답이에요. '));
   const abort = new AbortController();
   const response = await say([user('안녕')], { signal: abort.signal });
+  assert.equal(response.status, 200);
   await response.body.getReader().read();
   abort.abort();
   await disconnected.promise;
+  while (logs.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.match(logs[0], /취소/);
 });
 
 test('첫 글자를 기다리는 동안 다음 요청이 오면 앞의 요청을 끊는다', async () => {
@@ -139,6 +142,33 @@ test('답을 듣지 못한 말은 Agora가 다시 보내지 않아도 다음 질
 
   await (await say([user('고마워')])).text();
   assert.equal(asked.at(-1).body.messages.at(-1).content, '고마워');
+});
+
+test('여러 번 끊겨도 Agora가 다시 보낸 말을 되풀이하지 않는다', async () => {
+  const waiting = { role: 'assistant', content: '잠시만요.' };
+  const requests = [
+    [user('하나')],
+    [user('하나'), waiting, user('둘')],
+    [user('하나'), user('둘'), user('셋')],
+  ];
+  answer = (res) => sse(res, ROLE);
+  for (const [index, messages] of requests.entries()) {
+    say(messages).catch(() => {});
+    while (asked.length <= index) await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(asked.at(-1).body.messages.at(-1).content, '하나\n둘\n셋');
+});
+
+test('실패한 말은 다음 질문에 합치지 않는다', async () => {
+  answer = (res) => res.writeHead(503).end('{}');
+  assert.equal((await say([user('김 대리에게 알림 보내')])).status, 502);
+
+  answer = (res) => { sse(res, text('세 시예요.'), '[DONE]'); res.end(); };
+  await (await say([user('김 대리에게 알림 보내'), user('몇 시야?')])).text();
+  assert.equal(asked.at(-1).body.messages.at(-1).content, '몇 시야?');
+  assert.deepEqual(call.history().slice(1), [
+    user('김 대리에게 알림 보내'), user('몇 시야?'), { role: 'assistant', content: '세 시예요.' },
+  ]);
 });
 
 test('통화를 끝내면 진행 중인 요청을 끊는다', async () => {

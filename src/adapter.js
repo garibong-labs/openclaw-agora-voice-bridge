@@ -53,9 +53,19 @@ export function createAdapter(config, { turnTimeoutMs = TURN_TIMEOUT_MS, log = c
     call.current = cancel;
     res.on('close', () => cancel.abort());
 
-    // 답을 듣기 전에 이어서 말하면 두 말을 합쳐 다시 묻는다. Agora가 보낸 말에 앞의 말이 빠져 있을 수 있다.
-    const unanswered = call.turns.at(-1)?.assistant === '' ? call.turns.pop() : null;
-    const turn = { heard, user: joinSpeech(unanswered, heard), assistant: '' };
+    const turn = { heard, user: heard, assistant: '', failed: false };
+    const previous = call.turns.at(-1);
+    if (previous?.assistant === '') {
+      const added = withoutRepeat(heard, previous);
+      if (previous.failed) {
+        // 실패한 말은 다시 묻지 않는다. 도구가 이미 실행됐을 수 있다.
+        turn.user = added || heard;
+      } else {
+        // 답을 듣기 전에 이어서 말하면 두 말을 합쳐 다시 묻는다. Agora가 보낸 말에 앞의 말이 빠져 있을 수 있다.
+        call.turns.pop();
+        turn.user = [previous.user, added].filter(Boolean).join('\n');
+      }
+    }
     call.turns.push(turn);
 
     const send = createSender(res);
@@ -92,6 +102,7 @@ export function createAdapter(config, { turnTimeoutMs = TURN_TIMEOUT_MS, log = c
         res.destroy();
         return report('취소');
       }
+      turn.failed = true;
       report(`실패(${error.message})`);
       if (!res.headersSent) return res.status(502).json({ error: { message: 'OpenClaw가 답하지 못했습니다.' } });
       // 이미 말하기 시작했으면 받은 데까지만 들려주고 끝낸다.
@@ -120,11 +131,11 @@ function lastUserText(messages) {
     .join('\n');
 }
 
-// 답을 듣지 못한 말 뒤에 새로 들은 말을 잇는다. 이미 들어 있는 부분은 되풀이하지 않는다.
-function joinSpeech(unanswered, heard) {
-  if (!unanswered) return heard;
-  const added = heard.startsWith(unanswered.heard) ? heard.slice(unanswered.heard.length) : heard;
-  return [unanswered.user, added.trim()].filter(Boolean).join('\n');
+// Agora가 앞의 말을 다시 보냈으면 그 부분을 빼고 새로 한 말만 남긴다.
+function withoutRepeat(heard, previous) {
+  const repeated = [previous.user, previous.heard]
+    .find((text) => heard.startsWith(text) && /^(\s|$)/.test(heard.slice(text.length)));
+  return repeated ? heard.slice(repeated.length).trim() : heard;
 }
 
 // OpenAI 형식의 스트리밍 응답. 첫 조각을 보낼 때 응답을 시작한다.

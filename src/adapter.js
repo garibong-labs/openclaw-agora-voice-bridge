@@ -45,17 +45,17 @@ export function createAdapter(config, { turnTimeoutMs = TURN_TIMEOUT_MS, log = c
   async function handleTurn(req, res) {
     const call = calls.get(req.get('authorization')?.replace(/^Bearer /, ''));
     if (!call) return res.status(401).json({ error: { message: '통화 열쇠가 맞지 않습니다.' } });
-    const user = lastUserText(req.body?.messages);
-    if (!user) return res.status(400).json({ error: { message: '사용자의 말이 없습니다.' } });
+    const heard = lastUserText(req.body?.messages);
+    if (!heard) return res.status(400).json({ error: { message: '사용자의 말이 없습니다.' } });
 
     call.current?.abort();
     const cancel = new AbortController();
     call.current = cancel;
     res.on('close', () => cancel.abort());
 
-    // 답을 듣기 전에 이어서 말하면 Agora가 앞의 말까지 다시 보낸다. 답이 없는 차례는 지운다.
-    if (call.turns.at(-1)?.assistant === '') call.turns.pop();
-    const turn = { user, assistant: '' };
+    // 답을 듣기 전에 이어서 말하면 두 말을 합쳐 다시 묻는다. Agora가 보낸 말에 앞의 말이 빠져 있을 수 있다.
+    const unanswered = call.turns.at(-1)?.assistant === '' ? call.turns.pop() : null;
+    const turn = { heard, user: joinSpeech(unanswered, heard), assistant: '' };
     call.turns.push(turn);
 
     const send = createSender(res);
@@ -74,7 +74,7 @@ export function createAdapter(config, { turnTimeoutMs = TURN_TIMEOUT_MS, log = c
       const answer = askOpenClaw(config, {
         messages: [
           { role: 'system', content: VOICE_RULES },
-          { role: 'user', content: user },
+          { role: 'user', content: turn.user },
         ],
         signal: AbortSignal.any([cancel.signal, AbortSignal.timeout(turnTimeoutMs)]),
       });
@@ -118,6 +118,13 @@ function lastUserText(messages) {
     .filter((text) => typeof text === 'string' && text.trim())
     .map((text) => text.trim())
     .join('\n');
+}
+
+// 답을 듣지 못한 말 뒤에 새로 들은 말을 잇는다. 이미 들어 있는 부분은 되풀이하지 않는다.
+function joinSpeech(unanswered, heard) {
+  if (!unanswered) return heard;
+  const added = heard.startsWith(unanswered.heard) ? heard.slice(unanswered.heard.length) : heard;
+  return [unanswered.user, added.trim()].filter(Boolean).join('\n');
 }
 
 // OpenAI 형식의 스트리밍 응답. 첫 조각을 보낼 때 응답을 시작한다.

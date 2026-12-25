@@ -119,6 +119,28 @@ test('첫 글자를 기다리는 동안 다음 요청이 오면 앞의 요청을
   assert.deepEqual(call.history().slice(1), [user('하나\n둘'), { role: 'assistant', content: '둘이요.' }]);
 });
 
+test('답을 듣지 못한 말은 Agora가 다시 보내지 않아도 다음 질문에 합친다', async () => {
+  const waiting = { role: 'assistant', content: '잠시만요.' };
+  const requests = [
+    [user('어제 하던 작업')],
+    [user('어제 하던 작업'), waiting, user('어떻게')],
+    [user('어제 하던 작업'), waiting, user('어떻게 됐어?')],
+  ];
+  answer = (res) => sse(res, ROLE);
+  for (const [index, messages] of requests.entries()) {
+    if (index === 2) answer = (res) => { sse(res, text('끝났어요.'), '[DONE]'); res.end(); };
+    const response = say(messages).catch(() => 'closed');
+    while (asked.length <= index) await new Promise((resolve) => setTimeout(resolve, 5));
+    if (index === 2) await (await response).text();
+  }
+  assert.deepEqual(asked.map(({ body }) => body.messages.at(-1).content), [
+    '어제 하던 작업', '어제 하던 작업\n어떻게', '어제 하던 작업\n어떻게\n됐어?',
+  ]);
+
+  await (await say([user('고마워')])).text();
+  assert.equal(asked.at(-1).body.messages.at(-1).content, '고마워');
+});
+
 test('통화를 끝내면 진행 중인 요청을 끊는다', async () => {
   answer = (res) => sse(res, ROLE);
   const pending = say([user('안녕')]).catch(() => 'closed');

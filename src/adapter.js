@@ -8,7 +8,7 @@ const TURN_TIMEOUT_MS = 120_000;
 const KEY_TTL_MS = MAX_DURATION_MS + 60_000;
 
 // ConvoAI의 LLM 자리에 들어가 OpenClaw의 답을 전한다.
-// 통화마다 열쇠를 새로 만들고, 통화가 끝나면 버린다. 게이트웨이 토큰은 밖으로 나가지 않는다.
+// 통화마다 API 키를 새로 만들고, 통화가 끝나면 폐기한다. 게이트웨이 토큰은 밖으로 나가지 않는다.
 export function createAdapter(config, { turnTimeoutMs = TURN_TIMEOUT_MS, log = console.log } = {}) {
   const calls = new Map();
 
@@ -32,7 +32,7 @@ export function createAdapter(config, { turnTimeoutMs = TURN_TIMEOUT_MS, log = c
         ]),
       ],
     };
-    // 브라우저가 /stop을 부르지 못하고 사라져도 열쇠는 만료된다.
+    // 브라우저가 /stop을 부르지 못하고 사라져도 API 키는 만료된다.
     const expiry = setTimeout(call.close, KEY_TTL_MS).unref();
     calls.set(key, call);
     return call;
@@ -44,7 +44,7 @@ export function createAdapter(config, { turnTimeoutMs = TURN_TIMEOUT_MS, log = c
   //   실패: OpenClaw 오류 또는 시간 초과. 보낸 말이 없으면 502를 돌려주어 failure_message가 나오게 한다.
   async function handleTurn(req, res) {
     const call = calls.get(req.get('authorization')?.replace(/^Bearer /, ''));
-    if (!call) return res.status(401).json({ error: { message: '통화 열쇠가 맞지 않습니다.' } });
+    if (!call) return res.status(401).json({ error: { message: 'API 키가 맞지 않습니다.' } });
     const heard = lastUserText(req.body?.messages);
     if (!heard) return res.status(400).json({ error: { message: '사용자의 말이 없습니다.' } });
 

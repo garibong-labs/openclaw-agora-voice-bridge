@@ -91,7 +91,7 @@ test('마지막 답 이후의 말만 보내고, 다듬은 답을 OpenAI 형식�
   assert.match(logs[0], /완료/);
 });
 
-test('열쇠가 틀리거나 통화가 끝났으면 OpenClaw를 부르지 않는다', async () => {
+test('API 키가 틀리거나 통화가 끝났으면 OpenClaw를 부르지 않는다', async () => {
   assert.equal((await say([user('안녕')], { key: 'wrong' })).status, 401);
   call.close();
   assert.equal((await say([user('안녕')])).status, 401);

@@ -145,7 +145,7 @@ test('Agora API 오류의 이유를 그대로 전한다', async () => {
   assert.match((await response.json()).error, /403 InvalidPermission/);
 });
 
-test('PUBLIC_URL이 있으면 통화마다 다른 열쇠로 어댑터를 연결하고, 끝나면 열쇠를 버린다', async () => {
+test('PUBLIC_URL이 있으면 통화마다 다른 API 키로 어댑터를 연결하고, 끝나면 API 키를 폐기한다', async () => {
   const { app, address } = await startApp({
     PUBLIC_URL: 'https://voice.example.ts.net/',
     OPENCLAW_GATEWAY_TOKEN: 'gateway-secret',
@@ -157,7 +157,7 @@ test('PUBLIC_URL이 있으면 통화마다 다른 열쇠로 어댑터를 연결�
     assert.equal((await request('POST', '/start', { channel, uid })).status, 201);
     return received.body;
   };
-  // 사용자의 말이 없는 요청. 열쇠가 맞으면 400, 틀리면 401이다.
+  // 사용자의 말이 없는 요청. API 키가 맞으면 400, 틀리면 401이다.
   const knock = async (key) => (await fetch(`${address}/llm/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },

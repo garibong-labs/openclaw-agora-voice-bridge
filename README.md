@@ -58,7 +58,7 @@ Cloudflare 문서는 Quick Tunnel이 SSE를 지원하지 않는다고 설명한�
 
 ### 보안과 말 끊기
 
-게이트웨이는 공개하지 않는다. Agora가 어댑터를 부를 때는 통화마다 새로 만든 열쇠를 쓰고, 통화가 끝나면 그 열쇠는 쓸 수 없다. 통화 내용은 Agora에 보관하지 않도록 요청한다(`data_policy.retention: none`).
+게이트웨이는 공개하지 않는다. Agora가 어댑터를 부를 때는 통화마다 새로 만든 API 키를 쓰고, 통화가 끝나면 그 API 키는 쓸 수 없다. 통화 내용은 Agora에 보관하지 않도록 요청한다(`data_policy.retention: none`).
 
 사용자가 말을 끊으면 Agora가 연결을 닫고, 어댑터가 OpenClaw 요청도 닫아 에이전트 실행을 멈춘다. 답변마다 첫 글자까지 걸린 시간이 터미널에 남는다.
 
@@ -71,7 +71,7 @@ Cloudflare 문서는 Quick Tunnel이 SSE를 지원하지 않는다고 설명한�
 | `POST /start` | 채널에 ConvoAI 에이전트 투입 | `x-call-passcode` 헤더 |
 | `POST /stop` | 에이전트 세션 종료 | `x-call-passcode` 헤더 |
 | `GET /history/:sessionId` | 진행 중인 통화의 대화 기록 | `x-call-passcode` 헤더 |
-| `POST /llm/chat/completions` | Agora가 부르는 OpenClaw 어댑터 | 통화마다 만드는 열쇠 |
+| `POST /llm/chat/completions` | Agora가 부르는 OpenClaw 어댑터 | 통화마다 만드는 API 키 |
 
 통화는 사용자가 나간 뒤 15초 또는 시작 후 10분에 자동으로 끝난다.
 

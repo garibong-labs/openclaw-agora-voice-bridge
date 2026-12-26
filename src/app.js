@@ -35,7 +35,7 @@ export function createApp(config) {
   app.get('/vendor/agora-rtc.js', (req, res) => res.sendFile(rtcSdkFile));
   app.use(express.static(publicDir));
 
-  // Agora 클라우드가 부르는 유일한 경로. 통화 암호 대신 통화마다 만든 열쇠로 확인한다.
+  // Agora 클라우드가 부르는 유일한 경로. 통화 암호 대신 통화마다 만든 API 키로 확인한다.
   if (adapter) app.post(ADAPTER_PATH, express.json({ limit: '1mb' }), adapter.handleTurn);
 
   // 여기부터는 모두 통화 암호가 필요하다.
